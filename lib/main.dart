@@ -1,122 +1,321 @@
 import 'package:flutter/material.dart';
+import 'package:english_words/english_words.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart'
+    show Notifier, NotifierProvider, ProviderScope, ConsumerWidget, WidgetRef;
+
+// ============================================
+// 1️⃣ 定义 Provider（状态管理的核心）
+// ============================================
+
+// 使用 NotifierProvider（Riverpod 3.0 推荐的方式）
+final counterProvider = NotifierProvider<StateNotifier, PageState>(
+  StateNotifier.new,
+);
+
+// 1.5 定义状态类（解决 Record 修改麻烦的问题）
+class PageState {
+  final int count;
+  final WordPair word;
+  final List<WordPair> favorites;
+  final int selectedIndex;
+
+  const PageState({
+    required this.count,
+    required this.word,
+    required this.favorites,
+    required this.selectedIndex,
+  });
+
+  // copyWith 方法：只修改需要改的属性，其他保持不变
+  PageState copyWith({
+    int? count,
+    WordPair? word,
+    List<WordPair>? favorites,
+    int? selectedIndex,
+  }) {
+    return PageState(
+      count: count ?? this.count,
+      word: word ?? this.word,
+      favorites: favorites ?? this.favorites,
+      selectedIndex: selectedIndex ?? this.selectedIndex,
+    );
+  }
+}
+
+// Notifier 类：封装状态和业务逻辑
+class StateNotifier extends Notifier<PageState> {
+  @override
+  PageState build() {
+    return PageState(
+        count: 0, word: WordPair.random(), favorites: [], selectedIndex: 0);
+  }
+
+  // 使用 copyWith，代码更整洁，不需要重复抄写其他变量
+  void increment() => state = state.copyWith(count: state.count + 1);
+  void decrement() => state = state.copyWith(count: state.count - 1);
+
+  // 重置
+  void reset() => state = state.copyWith(word: WordPair.random());
+
+  // 只换单词
+  void getNextWord() => state = state.copyWith(word: WordPair.random());
+
+  // 切换收藏状态（示例功能）
+  void toggleFavorite() {
+    final currentWord = state.word;
+    final currentFavorites = List<WordPair>.from(state.favorites); // 复制列表
+
+    if (currentFavorites.contains(currentWord)) {
+      currentFavorites.remove(currentWord);
+    } else {
+      currentFavorites.add(currentWord);
+    }
+
+    state = state.copyWith(favorites: currentFavorites);
+  }
+
+  void updateSelectedIndex(int index) {
+    state = state.copyWith(selectedIndex: index);
+  }
+}
+
+// ============================================
+// 2️⃣ 入口：用 ProviderScope 包裹整个应用
+// ============================================
 
 void main() {
-  runApp(const MyApp());
+  runApp(
+    // ProviderScope 是 Riverpod 的根，必须包裹整个应用
+    const ProviderScope(
+      child: MyApp(),
+    ),
+  );
 }
 
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
 
-  // This widget is the root of your application.
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Flutter Demo',
+      title: 'wgk Riverpod Demo',
       theme: ThemeData(
-        // This is the theme of your application.
-        //
-        // TRY THIS: Try running your application with "flutter run". You'll see
-        // the application has a purple toolbar. Then, without quitting the app,
-        // try changing the seedColor in the colorScheme below to Colors.green
-        // and then invoke "hot reload" (save your changes or press the "hot
-        // reload" button in a Flutter-supported IDE, or press "r" if you used
-        // the command line to start the app).
-        //
-        // Notice that the counter didn't reset back to zero; the application
-        // state is not lost during the reload. To reset the state, use hot
-        // restart instead.
-        //
-        // This works for code too, not just values: Most code changes can be
-        // tested with just a hot reload.
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
+        colorScheme: ColorScheme.fromSeed(seedColor: Colors.lime),
       ),
-      home: const MyHomePage(title: 'Flutter Demo Home Page'),
+      home: const Page(title: 'Riverpod Counter'),
     );
   }
 }
 
-class MyHomePage extends StatefulWidget {
-  const MyHomePage({super.key, required this.title});
+// ============================================
+// 3️⃣ 使用 ConsumerWidget 替代 StatefulWidget
+// ============================================
 
-  // This widget is the home page of your application. It is stateful, meaning
-  // that it has a State object (defined below) that contains fields that affect
-  // how it looks.
-
-  // This class is the configuration for the state. It holds the values (in this
-  // case the title) provided by the parent (in this case the App widget) and
-  // used by the build method of the State. Fields in a Widget subclass are
-  // always marked "final".
+// 之前：class Page extends StatefulWidget
+// 现在：class Page extends ConsumerWidget
+//
+// ConsumerWidget 可以通过 ref 访问任何 Provider
+class Page extends ConsumerWidget {
+  const Page({super.key, required this.title});
 
   final String title;
 
   @override
-  State<MyHomePage> createState() => _MyHomePageState();
-}
+  Widget build(BuildContext context, WidgetRef ref) {
+    // 📌 ref.watch() - 监听状态变化，状态改变时自动重建
+    final state = ref.watch(counterProvider);
+    var selectedIndex = state.selectedIndex;
 
-class _MyHomePageState extends State<MyHomePage> {
-  int _counter = 0;
+    Widget mainPage;
+    switch (selectedIndex) {
+      case 0:
+        mainPage = const Home();
+        break;
+      case 1:
+        mainPage = const FavoriteListPage();
+        break;
+      default:
+        throw Exception('no widget for $selectedIndex');
+    }
 
-  void _incrementCounter() {
-    setState(() {
-      // This call to setState tells the Flutter framework that something has
-      // changed in this State, which causes it to rerun the build method below
-      // so that the display can reflect the updated values. If we changed
-      // _counter without calling setState(), then the build method would not be
-      // called again, and so nothing would appear to happen.
-      _counter++;
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    // This method is rerun every time setState is called, for instance as done
-    // by the _incrementCounter method above.
-    //
-    // The Flutter framework has been optimized to make rerunning build methods
-    // fast, so that you can just rebuild anything that needs updating rather
-    // than having to individually change instances of widgets.
-    return Scaffold(
-      appBar: AppBar(
-        // TRY THIS: Try changing the color here to a specific color (to
-        // Colors.amber, perhaps?) and trigger a hot reload to see the AppBar
-        // change color while the other colors stay the same.
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        // Here we take the value from the MyHomePage object that was created by
-        // the App.build method, and use it to set our appbar title.
-        title: Text(widget.title),
-      ),
-      body: Center(
-        // Center is a layout widget. It takes a single child and positions it
-        // in the middle of the parent.
-        child: Column(
-          // Column is also a layout widget. It takes a list of children and
-          // arranges them vertically. By default, it sizes itself to fit its
-          // children horizontally, and tries to be as tall as its parent.
-          //
-          // Column has various properties to control how it sizes itself and
-          // how it positions its children. Here we use mainAxisAlignment to
-          // center the children vertically; the main axis here is the vertical
-          // axis because Columns are vertical (the cross axis would be
-          // horizontal).
-          //
-          // TRY THIS: Invoke "debug painting" (choose the "Toggle Debug Paint"
-          // action in the IDE, or press "p" in the console), to see the
-          // wireframe for each widget.
-          mainAxisAlignment: .center,
-          children: [
-            const Text('You have pushed the button this many times:'),
-            Text(
-              '$_counter',
-              style: Theme.of(context).textTheme.headlineMedium,
+    return LayoutBuilder(builder: (context, constraints) {
+      return Scaffold(
+        appBar: AppBar(
+          backgroundColor: Theme.of(context).colorScheme.inversePrimary,
+          title: Text(title),
+          actions: [
+            // 重置按钮
+            IconButton(
+              onPressed: () => ref.read(counterProvider.notifier).reset(),
+              icon: const Icon(Icons.refresh),
+              tooltip: 'Reset',
             ),
           ],
         ),
-      ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _incrementCounter,
-        tooltip: 'Increment',
-        child: const Icon(Icons.add),
+        body: Row(
+          children: [
+            SafeArea(
+                child: NavMenu(
+              selectedIndex: selectedIndex,
+              onSelected:
+                  ref.read(counterProvider.notifier).updateSelectedIndex,
+              extended: constraints.maxWidth >= 600,
+            )),
+            Expanded(
+                child: Container(
+              color: Colors.white70,
+              child: mainPage,
+            ))
+          ],
+        ),
+        floatingActionButton: Column(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            // 增加按钮
+            FloatingActionButton(
+              heroTag: 'increment',
+              // 📌 ref.read() - 只读取一次，不监听变化（用于事件处理）
+              onPressed: () => ref.read(counterProvider.notifier).increment(),
+              tooltip: 'Increment',
+              child: const Icon(Icons.add),
+            ),
+            const SizedBox(height: 10),
+            // 减少按钮（额外添加，展示 Riverpod 的灵活性）
+            FloatingActionButton(
+              heroTag: 'decrement',
+              onPressed: () => ref.read(counterProvider.notifier).decrement(),
+              tooltip: 'Decrement',
+              child: const Icon(Icons.remove),
+            ),
+          ],
+        ),
+      );
+    });
+  }
+}
+
+class NavMenu extends StatelessWidget {
+  const NavMenu({
+    super.key,
+    required this.selectedIndex,
+    required this.onSelected,
+    required this.extended,
+  });
+
+  final int selectedIndex;
+  final Function(int) onSelected;
+  final bool extended;
+
+  @override
+  Widget build(BuildContext context) {
+    return NavigationRail(
+      extended: extended,
+      selectedIndex: selectedIndex,
+      destinations: [
+        NavigationRailDestination(
+          icon: Icon(Icons.home),
+          label: Text('Home'),
+        ),
+        NavigationRailDestination(
+          icon: Icon(Icons.favorite),
+          label: Text('Favorite'),
+        ),
+      ],
+      onDestinationSelected: (index) {
+        onSelected(index);
+      },
+    );
+  }
+}
+
+class Home extends ConsumerWidget {
+  const Home({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final state = ref.watch(counterProvider);
+    var word1 = state.word;
+    var favorites = state.favorites;
+    var icon =
+        favorites.contains(word1) ? Icons.favorite : Icons.favorite_border;
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.start,
+      children: [
+        const Text('You have pushed the button this many times:'),
+        Text(
+          '${state.count}', // 使用 state.count
+          style: Theme.of(context).textTheme.headlineMedium,
+        ),
+        const SizedBox(height: 20),
+        BigCard(word: word1),
+        const SizedBox(height: 20),
+        Row(
+          // mainAxisAlignment: MainAxisAlignment.center,
+          spacing: 10,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ElevatedButton.icon(
+              icon: Icon(icon),
+              label: const Text('Toggle Favorite'),
+              onPressed: () {
+                ref.read(counterProvider.notifier).toggleFavorite();
+              },
+            ),
+            ElevatedButton(
+              onPressed: () {
+                ref.read(counterProvider.notifier).getNextWord(); // 点击切换单词
+              },
+              child: Text('Next Word'),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class BigCard extends StatelessWidget {
+  const BigCard({
+    super.key,
+    required this.word,
+  });
+
+  final WordPair word;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final style = theme.textTheme.displayMedium
+        ?.copyWith(color: theme.colorScheme.onPrimary);
+    return Card(
+      color: theme.colorScheme.primary,
+      child: Padding(
+        padding: const EdgeInsets.all(20.0),
+        child: Text(
+          word.asPascalCase, // 显示单词
+          style: style,
+        ),
       ),
     );
+  }
+}
+
+class FavoriteListPage extends ConsumerWidget {
+  const FavoriteListPage({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final state = ref.watch(counterProvider);
+    var list = state.favorites;
+    return ListView(
+        children: list
+            .map((e) => ListTile(
+                  title: Text(e.asPascalCase),
+                  hoverColor: Colors.orange,
+                  tileColor: Colors.black12,
+                  leading: Icon(Icons.favorite),
+                  onTap: () {},
+                ))
+            .toList());
   }
 }
